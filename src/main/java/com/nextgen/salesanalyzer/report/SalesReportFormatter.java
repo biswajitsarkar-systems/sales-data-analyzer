@@ -1,0 +1,172 @@
+package com.nextgen.salesanalyzer.report;
+
+import com.nextgen.salesanalyzer.model.CategorySalesSummary;
+import com.nextgen.salesanalyzer.model.ProductCategory;
+import com.nextgen.salesanalyzer.model.ProductSalesSummary;
+import com.nextgen.salesanalyzer.model.SaleTransaction;
+import com.nextgen.salesanalyzer.model.SalesAnalysisReport;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.NumberFormat;
+import java.time.LocalDate;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+
+public class SalesReportFormatter {
+
+    private static final Locale INDIA_LOCALE = Locale.forLanguageTag("en-IN");
+
+    public String formatConsoleReport(SalesAnalysisReport report) {
+        Objects.requireNonNull(report, "Report must not be null");
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("================================================================================\n");
+        sb.append("                           SALES DATA ANALYSIS REPORT                           \n");
+        sb.append("================================================================================\n");
+        sb.append(String.format("Total Transactions  : %d%n", report.totalTransactions()));
+        sb.append(String.format("Total Sales         : %s%n", formatCurrency(report.totalSales())));
+        sb.append(String.format("Average Sale Amount : %s%n", formatCurrency(report.averageSales())));
+        sb.append(String.format("Highest Transaction : %s%n", formatTransactionLine(report.highestTransaction().orElse(null))));
+        sb.append(String.format("Lowest Transaction  : %s%n", formatTransactionLine(report.lowestTransaction().orElse(null))));
+        sb.append("\n");
+
+        sb.append("--------------------------------- TOP PRODUCTS ---------------------------------\n");
+        if (report.topProducts().isEmpty()) {
+            sb.append("No product sales data available.\n");
+        } else {
+            sb.append(String.format("%-4s %-28s %-16s %7s %6s %16s%n",
+                    "Rank", "Product", "Category", "Units", "Orders", "Revenue"));
+            sb.append("--------------------------------------------------------------------------------\n");
+            int rank = 1;
+            for (ProductSalesSummary product : report.topProducts()) {
+                sb.append(String.format("%-4d %-28s %-16s %7d %6d %16s%n",
+                        rank++,
+                        truncate(product.productName(), 28),
+                        product.category().getDisplayName(),
+                        product.totalUnitsSold(),
+                        product.transactionCount(),
+                        formatCurrency(product.totalRevenue())));
+            }
+        }
+        sb.append("\n");
+
+        sb.append("------------------------------ CATEGORY-WISE SALES -----------------------------\n");
+        if (report.categoryWiseSales().isEmpty()) {
+            sb.append("No category sales data available.\n");
+        } else {
+            sb.append(String.format("%-18s %8s %8s %18s %18s%n",
+                    "Category", "Orders", "Units", "Total Revenue", "Avg Sale"));
+            sb.append("--------------------------------------------------------------------------------\n");
+            for (Map.Entry<ProductCategory, CategorySalesSummary> entry : report.categoryWiseSales().entrySet()) {
+                CategorySalesSummary summary = entry.getValue();
+                sb.append(String.format("%-18s %8d %8d %18s %18s%n",
+                        summary.category().getDisplayName(),
+                        summary.transactionCount(),
+                        summary.totalUnitsSold(),
+                        formatCurrency(summary.totalRevenue()),
+                        formatCurrency(summary.averageSaleAmount())));
+            }
+        }
+        sb.append("================================================================================\n");
+        return sb.toString();
+    }
+
+    public String formatMarkdownReport(SalesAnalysisReport report) {
+        Objects.requireNonNull(report, "Report must not be null");
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("# Sales Data Analysis Report\n\n");
+        sb.append("Generated on: ").append(LocalDate.now()).append("\n\n");
+
+        sb.append("## Executive Summary\n\n");
+        sb.append("| Metric | Value |\n");
+        sb.append("| :--- | :--- |\n");
+        sb.append("| Total Transactions | ").append(report.totalTransactions()).append(" |\n");
+        sb.append("| Total Sales | ").append(formatCurrency(report.totalSales())).append(" |\n");
+        sb.append("| Average Sale Amount | ").append(formatCurrency(report.averageSales())).append(" |\n");
+        sb.append("| Highest Transaction | ").append(formatTransactionLine(report.highestTransaction().orElse(null))).append(" |\n");
+        sb.append("| Lowest Transaction | ").append(formatTransactionLine(report.lowestTransaction().orElse(null))).append(" |\n\n");
+
+        sb.append("## Top Products by Revenue\n\n");
+        if (report.topProducts().isEmpty()) {
+            sb.append("_No product sales data available._\n\n");
+        } else {
+            sb.append("| Rank | Product ID | Product Name | Category | Units Sold | Orders | Total Revenue |\n");
+            sb.append("| :--- | :--- | :--- | :--- | ---: | ---: | ---: |\n");
+            int rank = 1;
+            for (ProductSalesSummary product : report.topProducts()) {
+                sb.append(String.format("| %d | %s | %s | %s | %d | %d | %s |%n",
+                        rank++,
+                        product.productId(),
+                        product.productName(),
+                        product.category().getDisplayName(),
+                        product.totalUnitsSold(),
+                        product.transactionCount(),
+                        formatCurrency(product.totalRevenue())));
+            }
+            sb.append("\n");
+        }
+
+        sb.append("## Category-Wise Sales Breakdown\n\n");
+        if (report.categoryWiseSales().isEmpty()) {
+            sb.append("_No category sales data available._\n");
+        } else {
+            sb.append("| Category | Orders | Units Sold | Total Revenue | Average Sale |\n");
+            sb.append("| :--- | ---: | ---: | ---: | ---: |\n");
+            for (CategorySalesSummary summary : report.categoryWiseSales().values()) {
+                sb.append(String.format("| %s | %d | %d | %s | %s |%n",
+                        summary.category().getDisplayName(),
+                        summary.transactionCount(),
+                        summary.totalUnitsSold(),
+                        formatCurrency(summary.totalRevenue()),
+                        formatCurrency(summary.averageSaleAmount())));
+            }
+        }
+        return sb.toString();
+    }
+
+    public Path exportMarkdownReport(SalesAnalysisReport report, Path outputPath) throws IOException {
+        Objects.requireNonNull(report, "Report must not be null");
+        Objects.requireNonNull(outputPath, "Output path must not be null");
+
+        Path parent = outputPath.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        Files.writeString(outputPath, formatMarkdownReport(report), StandardCharsets.UTF_8);
+        return outputPath;
+    }
+
+    public String formatCurrency(BigDecimal amount) {
+        Objects.requireNonNull(amount, "Amount must not be null");
+        NumberFormat numberFormat = NumberFormat.getNumberInstance(INDIA_LOCALE);
+        numberFormat.setMinimumFractionDigits(2);
+        numberFormat.setMaximumFractionDigits(2);
+        return "INR " + numberFormat.format(amount);
+    }
+
+    private String formatTransactionLine(SaleTransaction transaction) {
+        if (transaction == null) {
+            return "N/A";
+        }
+        return String.format("%s | %s (%s) | Qty: %d | %s | Date: %s",
+                transaction.transactionId(),
+                transaction.productName(),
+                transaction.category().getDisplayName(),
+                transaction.quantity(),
+                formatCurrency(transaction.totalAmount()),
+                transaction.transactionDate());
+    }
+
+    private String truncate(String text, int maxLength) {
+        if (text.length() <= maxLength) {
+            return text;
+        }
+        return text.substring(0, maxLength - 3) + "...";
+    }
+}
