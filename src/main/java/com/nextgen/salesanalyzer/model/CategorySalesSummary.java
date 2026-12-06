@@ -9,7 +9,8 @@ public record CategorySalesSummary(
         long transactionCount,
         int totalUnitsSold,
         BigDecimal totalRevenue,
-        BigDecimal averageSaleAmount
+        BigDecimal averageSaleAmount,
+        BigDecimal revenueSharePercent
 ) {
     public CategorySalesSummary {
         Objects.requireNonNull(category, "Category must not be null");
@@ -21,7 +22,10 @@ public record CategorySalesSummary(
         }
         Objects.requireNonNull(totalRevenue, "Total revenue must not be null");
         Objects.requireNonNull(averageSaleAmount, "Average sale amount must not be null");
+        Objects.requireNonNull(revenueSharePercent, "Revenue share percent must not be null");
+
         totalRevenue = totalRevenue.setScale(2, RoundingMode.HALF_UP);
         averageSaleAmount = averageSaleAmount.setScale(2, RoundingMode.HALF_UP);
+        revenueSharePercent = revenueSharePercent.setScale(2, RoundingMode.HALF_UP);
     }
 }

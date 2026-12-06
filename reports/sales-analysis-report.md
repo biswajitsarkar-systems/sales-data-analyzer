@@ -9,6 +9,7 @@ Generated on: 2026-12-07
 | Total Transactions | 12 |
 | Total Sales | INR 151,001.00 |
 | Average Sale Amount | INR 12,583.42 |
+| Standard Deviation | INR 12,395.97 |
 | Highest Transaction | TXN-1001 | 27-Inch 4K Monitor (Electronics) | Qty: 2 | INR 49,000.00 | Date: 2026-12-06 |
 | Lowest Transaction | TXN-1007 | Organic Basmati Rice 5kg (Groceries) | Qty: 3 | INR 2,160.00 | Date: 2026-11-30 |
 
@@ -24,11 +25,26 @@ Generated on: 2026-12-07
 
 ## Category-Wise Sales Breakdown
 
-| Category | Orders | Units Sold | Total Revenue | Average Sale |
-| :--- | ---: | ---: | ---: | ---: |
-| Electronics | 5 | 11 | INR 104,397.00 | INR 20,879.40 |
-| Home Appliances | 2 | 3 | INR 20,400.00 | INR 10,200.00 |
-| Fitness | 1 | 2 | INR 10,800.00 | INR 10,800.00 |
-| Clothing | 2 | 6 | INR 8,994.00 | INR 4,497.00 |
-| Books | 1 | 5 | INR 4,250.00 | INR 4,250.00 |
-| Groceries | 1 | 3 | INR 2,160.00 | INR 2,160.00 |
+| Category | Orders | Units Sold | Total Revenue | Average Sale | Revenue Share |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Electronics | 5 | 11 | INR 104,397.00 | INR 20,879.40 | 69.14% |
+| Home Appliances | 2 | 3 | INR 20,400.00 | INR 10,200.00 | 13.51% |
+| Fitness | 1 | 2 | INR 10,800.00 | INR 10,800.00 | 7.15% |
+| Clothing | 2 | 6 | INR 8,994.00 | INR 4,497.00 | 5.96% |
+| Books | 1 | 5 | INR 4,250.00 | INR 4,250.00 | 2.81% |
+| Groceries | 1 | 3 | INR 2,160.00 | INR 2,160.00 | 1.43% |
+
+## Pareto 80/20 Revenue Concentration
+
+Top **4 of 8 products (50.00%)** generate **INR 125,700.00 (83.24%)** of total sales revenue:
+
+- **27-Inch 4K Monitor** (`P-101`): INR 73,500.00
+- **Mechanical Keyboard** (`P-102`): INR 21,000.00
+- **Digital Air Fryer 4.5L** (`P-301`): INR 20,400.00
+- **Adjustable Dumbbell Set** (`P-601`): INR 10,800.00
+
+## Statistical Anomalies (|Z-Score| >= 2.00)
+
+| Transaction ID | Product | Amount | Z-Score | Classification |
+| :--- | :--- | ---: | ---: | :--- |
+| TXN-1001 | 27-Inch 4K Monitor | INR 49,000.00 | 2.94 | HIGH_OUTLIER |

@@ -42,4 +42,6 @@ public interface SalesAnalyzer {
     List<SaleTransaction> findTransactionsInDateRange(LocalDate startDate, LocalDate endDate);
 
     SalesAnalysisReport generateReport(int topProductsLimit);
+
+    SalesAnalysisReport generateReportParallel(int topProductsLimit);
 }

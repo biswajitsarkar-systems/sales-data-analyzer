@@ -1,5 +1,6 @@
 package com.nextgen.salesanalyzer.service;
 
+import com.nextgen.salesanalyzer.collector.SalesAnalysisCollector;
 import com.nextgen.salesanalyzer.functional.DataFilter;
 import com.nextgen.salesanalyzer.functional.MetricExtractor;
 import com.nextgen.salesanalyzer.model.CategorySalesSummary;
@@ -24,6 +25,7 @@ import java.util.stream.Collectors;
 
 public class SalesAnalyzerService implements SalesAnalyzer {
 
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
     private static final BigDecimal ZERO_AMOUNT = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
     private final DataRepository<SaleTransaction, String> repository;
@@ -91,11 +93,12 @@ public class SalesAnalyzerService implements SalesAnalyzer {
             return Map.of();
         }
 
+        BigDecimal grandTotal = calculateTotalSales(transactions);
         Map<ProductCategory, List<SaleTransaction>> groupedByCategory =
                 GenericStreamUtils.groupBy(transactions, SaleTransaction::category);
 
         Map<ProductCategory, CategorySalesSummary> sortedResult = groupedByCategory.entrySet().stream()
-                .map(entry -> buildCategorySummary(entry.getKey(), entry.getValue()))
+                .map(entry -> buildCategorySummary(entry.getKey(), entry.getValue(), grandTotal))
                 .sorted(Comparator
                         .comparing(CategorySalesSummary::totalRevenue, Comparator.reverseOrder())
                         .thenComparing(summary -> summary.category().name()))
@@ -156,19 +159,14 @@ public class SalesAnalyzerService implements SalesAnalyzer {
 
     @Override
     public SalesAnalysisReport generateReport(int topProductsLimit) {
-        if (topProductsLimit < 0) {
-            throw new IllegalArgumentException("Top products limit must not be negative");
-        }
-        List<SaleTransaction> allTransactions = repository.findAll();
-        return new SalesAnalysisReport(
-                allTransactions.size(),
-                calculateTotalSales(allTransactions),
-                calculateAverageSales(allTransactions),
-                findHighestTransaction(),
-                findLowestTransaction(),
-                getTopProducts(topProductsLimit),
-                getCategoryWiseSales()
-        );
+        return repository.findAll().stream()
+                .collect(SalesAnalysisCollector.of(topProductsLimit));
+    }
+
+    @Override
+    public SalesAnalysisReport generateReportParallel(int topProductsLimit) {
+        return repository.findAll().parallelStream()
+                .collect(SalesAnalysisCollector.of(topProductsLimit));
     }
 
     private BigDecimal calculateTotalSales(List<SaleTransaction> transactions) {
@@ -202,18 +200,26 @@ public class SalesAnalyzerService implements SalesAnalyzer {
         );
     }
 
-    private CategorySalesSummary buildCategorySummary(ProductCategory category, List<SaleTransaction> categoryTransactions) {
+    private CategorySalesSummary buildCategorySummary(
+            ProductCategory category,
+            List<SaleTransaction> categoryTransactions,
+            BigDecimal grandTotal
+    ) {
         int totalUnits = categoryTransactions.stream()
                 .mapToInt(SaleTransaction::quantity)
                 .sum();
         BigDecimal totalRevenue = calculateTotalSales(categoryTransactions);
         BigDecimal averageSale = calculateAverageSales(categoryTransactions);
+        BigDecimal sharePercent = grandTotal.compareTo(BigDecimal.ZERO) == 0
+                ? ZERO_AMOUNT
+                : totalRevenue.multiply(HUNDRED).divide(grandTotal, 2, RoundingMode.HALF_UP);
         return new CategorySalesSummary(
                 category,
                 categoryTransactions.size(),
                 totalUnits,
                 totalRevenue,
-                averageSale
+                averageSale,
+                sharePercent
         );
     }
 }

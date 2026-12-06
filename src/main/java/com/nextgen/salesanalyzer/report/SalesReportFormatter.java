@@ -1,6 +1,8 @@
 package com.nextgen.salesanalyzer.report;
 
+import com.nextgen.salesanalyzer.model.AnomalyTransaction;
 import com.nextgen.salesanalyzer.model.CategorySalesSummary;
+import com.nextgen.salesanalyzer.model.ParetoSummary;
 import com.nextgen.salesanalyzer.model.ProductCategory;
 import com.nextgen.salesanalyzer.model.ProductSalesSummary;
 import com.nextgen.salesanalyzer.model.SaleTransaction;
@@ -31,6 +33,7 @@ public class SalesReportFormatter {
         sb.append(String.format("Total Transactions  : %d%n", report.totalTransactions()));
         sb.append(String.format("Total Sales         : %s%n", formatCurrency(report.totalSales())));
         sb.append(String.format("Average Sale Amount : %s%n", formatCurrency(report.averageSales())));
+        sb.append(String.format("Standard Deviation  : %s%n", formatCurrency(report.standardDeviation())));
         sb.append(String.format("Highest Transaction : %s%n", formatTransactionLine(report.highestTransaction().orElse(null))));
         sb.append(String.format("Lowest Transaction  : %s%n", formatTransactionLine(report.lowestTransaction().orElse(null))));
         sb.append("\n");
@@ -59,17 +62,54 @@ public class SalesReportFormatter {
         if (report.categoryWiseSales().isEmpty()) {
             sb.append("No category sales data available.\n");
         } else {
-            sb.append(String.format("%-18s %8s %8s %18s %18s%n",
-                    "Category", "Orders", "Units", "Total Revenue", "Avg Sale"));
+            sb.append(String.format("%-16s %6s %6s %16s %15s %8s%n",
+                    "Category", "Orders", "Units", "Total Revenue", "Avg Sale", "Share %"));
             sb.append("--------------------------------------------------------------------------------\n");
             for (Map.Entry<ProductCategory, CategorySalesSummary> entry : report.categoryWiseSales().entrySet()) {
                 CategorySalesSummary summary = entry.getValue();
-                sb.append(String.format("%-18s %8d %8d %18s %18s%n",
+                sb.append(String.format("%-16s %6d %6d %16s %15s %7s%%%n",
                         summary.category().getDisplayName(),
                         summary.transactionCount(),
                         summary.totalUnitsSold(),
                         formatCurrency(summary.totalRevenue()),
-                        formatCurrency(summary.averageSaleAmount())));
+                        formatCurrency(summary.averageSaleAmount()),
+                        summary.revenueSharePercent().toPlainString()));
+            }
+        }
+        sb.append("\n");
+
+        ParetoSummary pareto = report.paretoSummary();
+        sb.append("---------------------------- PARETO 80/20 INSIGHT ------------------------------\n");
+        if (pareto.totalUniqueProducts() == 0) {
+            sb.append("No Pareto data available.\n");
+        } else {
+            sb.append(String.format("Top %d of %d products (%s%%) generate %s (%s%% of total revenue):%n",
+                    pareto.vitalFewProductCount(),
+                    pareto.totalUniqueProducts(),
+                    pareto.vitalFewProductPercent().toPlainString(),
+                    formatCurrency(pareto.vitalFewRevenue()),
+                    pareto.vitalFewRevenuePercent().toPlainString()));
+            for (ProductSalesSummary product : pareto.vitalFewProducts()) {
+                sb.append(String.format("  - %s (%s): %s%n",
+                        product.productName(),
+                        product.productId(),
+                        formatCurrency(product.totalRevenue())));
+            }
+        }
+        sb.append("\n");
+
+        sb.append("---------------------- STATISTICAL ANOMALIES (|Z| >= 2.00) ---------------------\n");
+        if (report.anomalies().isEmpty()) {
+            sb.append("No statistical anomalies detected.\n");
+        } else {
+            for (AnomalyTransaction anomaly : report.anomalies()) {
+                SaleTransaction tx = anomaly.transaction();
+                sb.append(String.format("  - [%s | Z=%s] %s | %s | %s%n",
+                        anomaly.direction(),
+                        anomaly.zScore().toPlainString(),
+                        tx.transactionId(),
+                        tx.productName(),
+                        formatCurrency(tx.totalAmount())));
             }
         }
         sb.append("================================================================================\n");
@@ -89,6 +129,7 @@ public class SalesReportFormatter {
         sb.append("| Total Transactions | ").append(report.totalTransactions()).append(" |\n");
         sb.append("| Total Sales | ").append(formatCurrency(report.totalSales())).append(" |\n");
         sb.append("| Average Sale Amount | ").append(formatCurrency(report.averageSales())).append(" |\n");
+        sb.append("| Standard Deviation | ").append(formatCurrency(report.standardDeviation())).append(" |\n");
         sb.append("| Highest Transaction | ").append(formatTransactionLine(report.highestTransaction().orElse(null))).append(" |\n");
         sb.append("| Lowest Transaction | ").append(formatTransactionLine(report.lowestTransaction().orElse(null))).append(" |\n\n");
 
@@ -114,17 +155,57 @@ public class SalesReportFormatter {
 
         sb.append("## Category-Wise Sales Breakdown\n\n");
         if (report.categoryWiseSales().isEmpty()) {
-            sb.append("_No category sales data available._\n");
+            sb.append("_No category sales data available._\n\n");
         } else {
-            sb.append("| Category | Orders | Units Sold | Total Revenue | Average Sale |\n");
-            sb.append("| :--- | ---: | ---: | ---: | ---: |\n");
+            sb.append("| Category | Orders | Units Sold | Total Revenue | Average Sale | Revenue Share |\n");
+            sb.append("| :--- | ---: | ---: | ---: | ---: | ---: |\n");
             for (CategorySalesSummary summary : report.categoryWiseSales().values()) {
-                sb.append(String.format("| %s | %d | %d | %s | %s |%n",
+                sb.append(String.format("| %s | %d | %d | %s | %s | %s%% |%n",
                         summary.category().getDisplayName(),
                         summary.transactionCount(),
                         summary.totalUnitsSold(),
                         formatCurrency(summary.totalRevenue()),
-                        formatCurrency(summary.averageSaleAmount())));
+                        formatCurrency(summary.averageSaleAmount()),
+                        summary.revenueSharePercent().toPlainString()));
+            }
+            sb.append("\n");
+        }
+
+        ParetoSummary pareto = report.paretoSummary();
+        sb.append("## Pareto 80/20 Revenue Concentration\n\n");
+        if (pareto.totalUniqueProducts() == 0) {
+            sb.append("_No Pareto data available._\n\n");
+        } else {
+            sb.append(String.format(
+                    "Top **%d of %d products (%s%%)** generate **%s (%s%%)** of total sales revenue:%n%n",
+                    pareto.vitalFewProductCount(),
+                    pareto.totalUniqueProducts(),
+                    pareto.vitalFewProductPercent().toPlainString(),
+                    formatCurrency(pareto.vitalFewRevenue()),
+                    pareto.vitalFewRevenuePercent().toPlainString()));
+            for (ProductSalesSummary product : pareto.vitalFewProducts()) {
+                sb.append(String.format("- **%s** (`%s`): %s%n",
+                        product.productName(),
+                        product.productId(),
+                        formatCurrency(product.totalRevenue())));
+            }
+            sb.append("\n");
+        }
+
+        sb.append("## Statistical Anomalies (|Z-Score| >= 2.00)\n\n");
+        if (report.anomalies().isEmpty()) {
+            sb.append("_No statistical anomalies detected._\n");
+        } else {
+            sb.append("| Transaction ID | Product | Amount | Z-Score | Classification |\n");
+            sb.append("| :--- | :--- | ---: | ---: | :--- |\n");
+            for (AnomalyTransaction anomaly : report.anomalies()) {
+                SaleTransaction tx = anomaly.transaction();
+                sb.append(String.format("| %s | %s | %s | %s | %s |%n",
+                        tx.transactionId(),
+                        tx.productName(),
+                        formatCurrency(tx.totalAmount()),
+                        anomaly.zScore().toPlainString(),
+                        anomaly.direction()));
             }
         }
         return sb.toString();
