@@ -48,3 +48,12 @@ Top **4 of 8 products (50.00%)** generate **INR 125,700.00 (83.24%)** of total s
 | Transaction ID | Product | Amount | Z-Score | Classification |
 | :--- | :--- | ---: | ---: | :--- |
 | TXN-1001 | 27-Inch 4K Monitor | INR 49,000.00 | 2.94 | HIGH_OUTLIER |
+
+## Data Quality & Ingestion Audit
+
+**Rejected Rows:** 2 (skipped safely without halting analysis)
+
+| Line # | Validation Error | Raw Input |
+| ---: | :--- | :--- |
+| 14 | Quantity must be greater than zero | `TXN-BAD1,P-901,Corrupt Negative Qty Item,ELECTRONICS,-2,1500.00,2026-12-05` |
+| 15 | Invalid date '05-12-2026' (expected YYYY-MM-DD) | `TXN-BAD2,P-902,Corrupt Date Book,BOOKS,1,450.00,05-12-2026` |

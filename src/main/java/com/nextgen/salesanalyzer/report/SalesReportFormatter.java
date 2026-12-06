@@ -1,5 +1,6 @@
 package com.nextgen.salesanalyzer.report;
 
+import com.nextgen.salesanalyzer.io.RejectedRecord;
 import com.nextgen.salesanalyzer.model.AnomalyTransaction;
 import com.nextgen.salesanalyzer.model.CategorySalesSummary;
 import com.nextgen.salesanalyzer.model.ParetoSummary;
@@ -15,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.NumberFormat;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -24,7 +26,12 @@ public class SalesReportFormatter {
     private static final Locale INDIA_LOCALE = Locale.forLanguageTag("en-IN");
 
     public String formatConsoleReport(SalesAnalysisReport report) {
+        return formatConsoleReport(report, List.of());
+    }
+
+    public String formatConsoleReport(SalesAnalysisReport report, List<RejectedRecord> rejectedRecords) {
         Objects.requireNonNull(report, "Report must not be null");
+        Objects.requireNonNull(rejectedRecords, "Rejected records must not be null");
 
         StringBuilder sb = new StringBuilder();
         sb.append("================================================================================\n");
@@ -112,12 +119,32 @@ public class SalesReportFormatter {
                         formatCurrency(tx.totalAmount())));
             }
         }
+        sb.append("\n");
+
+        sb.append("------------------------ DATA QUALITY & INGESTION AUDIT ------------------------\n");
+        if (rejectedRecords.isEmpty()) {
+            sb.append("All ingested rows passed validation (0 rejected).\n");
+        } else {
+            sb.append(String.format("Rejected Rows: %d (skipped safely without halting analysis)%n",
+                    rejectedRecords.size()));
+            for (RejectedRecord rejected : rejectedRecords) {
+                sb.append(String.format("  - Line %d: %s | Raw: %s%n",
+                        rejected.lineNumber(),
+                        rejected.reason(),
+                        truncate(rejected.rawLine(), 48)));
+            }
+        }
         sb.append("================================================================================\n");
         return sb.toString();
     }
 
     public String formatMarkdownReport(SalesAnalysisReport report) {
+        return formatMarkdownReport(report, List.of());
+    }
+
+    public String formatMarkdownReport(SalesAnalysisReport report, List<RejectedRecord> rejectedRecords) {
         Objects.requireNonNull(report, "Report must not be null");
+        Objects.requireNonNull(rejectedRecords, "Rejected records must not be null");
 
         StringBuilder sb = new StringBuilder();
         sb.append("# Sales Data Analysis Report\n\n");
@@ -194,7 +221,7 @@ public class SalesReportFormatter {
 
         sb.append("## Statistical Anomalies (|Z-Score| >= 2.00)\n\n");
         if (report.anomalies().isEmpty()) {
-            sb.append("_No statistical anomalies detected._\n");
+            sb.append("_No statistical anomalies detected._\n\n");
         } else {
             sb.append("| Transaction ID | Product | Amount | Z-Score | Classification |\n");
             sb.append("| :--- | :--- | ---: | ---: | :--- |\n");
@@ -207,19 +234,45 @@ public class SalesReportFormatter {
                         anomaly.zScore().toPlainString(),
                         anomaly.direction()));
             }
+            sb.append("\n");
+        }
+
+        sb.append("## Data Quality & Ingestion Audit\n\n");
+        if (rejectedRecords.isEmpty()) {
+            sb.append("All ingested rows passed validation (**0 rejected**).\n");
+        } else {
+            sb.append("**Rejected Rows:** ").append(rejectedRecords.size())
+                    .append(" (skipped safely without halting analysis)\n\n");
+            sb.append("| Line # | Validation Error | Raw Input |\n");
+            sb.append("| ---: | :--- | :--- |\n");
+            for (RejectedRecord rejected : rejectedRecords) {
+                sb.append(String.format("| %d | %s | `%s` |%n",
+                        rejected.lineNumber(),
+                        rejected.reason().replace("|", "\\|"),
+                        rejected.rawLine().replace("|", "\\|")));
+            }
         }
         return sb.toString();
     }
 
     public Path exportMarkdownReport(SalesAnalysisReport report, Path outputPath) throws IOException {
+        return exportMarkdownReport(report, List.of(), outputPath);
+    }
+
+    public Path exportMarkdownReport(
+            SalesAnalysisReport report,
+            List<RejectedRecord> rejectedRecords,
+            Path outputPath
+    ) throws IOException {
         Objects.requireNonNull(report, "Report must not be null");
+        Objects.requireNonNull(rejectedRecords, "Rejected records must not be null");
         Objects.requireNonNull(outputPath, "Output path must not be null");
 
         Path parent = outputPath.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        Files.writeString(outputPath, formatMarkdownReport(report), StandardCharsets.UTF_8);
+        Files.writeString(outputPath, formatMarkdownReport(report, rejectedRecords), StandardCharsets.UTF_8);
         return outputPath;
     }
 
