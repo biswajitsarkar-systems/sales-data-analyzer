@@ -2,20 +2,59 @@
 
 **Next Gen Software Hub — 16-Week Java Programming Internship (Week 9 Project)**
 
-A production-style Java 17 analytics CLI built with **Generics**, **Custom Functional Interfaces**, **Lambda Expressions**, **Stream API**, and a **custom single-pass parallel-safe `Collector`**. It ingests CSV datasets using lazy streams, isolates corrupt records into a data quality audit without crashing, computes core and statistical sales metrics, and exports a formatted Markdown analysis report.
+A modular Java 17 analytics CLI built with **Collections, Generics (PECS wildcards), Custom Functional Interfaces, Lambda Expressions, and the Stream API**. It fulfills every Week 9 requirement cleanly while also adding production-style CSV stream ingestion, statistical analytics, and full JUnit 5 verification.
 
 ---
 
-## Key Features
+## Week 9 Requirements Coverage (Evaluator Quick Map)
 
-- **Core Sales Metrics:** Total sales, average sale amount, standard deviation, highest/lowest transactions (with deterministic tie-breaking), top-N products by revenue, and category-wise breakdown with **Revenue Share %**.
-- **Single-Pass Custom `Collector` (`SalesAnalysisCollector`):** Computes all aggregates in a single $O(n)$ stream traversal with a thread-safe `combiner` supporting both `stream()` and `parallelStream()` identically.
+### Required Sales Metrics
+
+| Week 9 Requirement | Implementation Location | Method / Output |
+| :--- | :--- | :--- |
+| **Total sales** | `SalesAnalyzerService` & `SalesAnalysisCollector` | `calculateTotalSales()` / `report.totalSales()` |
+| **Average sales** | `SalesAnalyzerService` & `SalesAnalysisCollector` | `calculateAverageSales()` / `report.averageSales()` |
+| **Highest transaction** | `SalesAnalyzerService` & `SalesAnalysisCollector` | `findHighestTransaction()` / `report.highestTransaction()` |
+| **Lowest transaction** | `SalesAnalyzerService` & `SalesAnalysisCollector` | `findLowestTransaction()` / `report.lowestTransaction()` |
+| **Top products** | `SalesAnalyzerService` & `SalesAnalysisCollector` | `getTopProducts(int limit)` / `report.topProducts()` |
+| **Category-wise sales** | `SalesAnalyzerService` & `SalesAnalysisCollector` | `getCategoryWiseSales()` / `report.categoryWiseSales()` |
+
+### Required Week 9 Java Concepts
+
+| Topic | Where Implemented |
+| :--- | :--- |
+| **Generics (Classes & Interfaces)** | `DataRepository<T, ID>`, `InMemoryRepository<T, ID>`, `CsvStreamLoader<T>`, `LoadResult<T>` |
+| **Generic Methods & PECS Wildcards** | `GenericStreamUtils` (`Collection<? extends T>`, `Comparator<? super T>`, `DataFilter<? super T>`, `MetricExtractor<? super T, ? extends R>`) |
+| **Functional Interfaces** | `DataFilter<T>` (with `and`, `or`, `negate`), `MetricExtractor<T, R>`, `RowParser<T>` |
+| **Lambda Expressions** | `SalesAnalyzerService`, `SalesAnalyzerApp`, `SalesComparators`, `GenericStreamUtilsTest` |
+| **Stream API (`filter`, `map`, `sorted`, `collect`)** | `GenericStreamUtils`, `SalesAnalyzerService`, `SalesAnalysisCollector`, `CsvStreamLoader` |
+
+---
+
+## Bonus Production Engineering Features
+
+Beyond the core Week 9 deliverables, this project includes extra backend engineering capabilities:
+
+- **Unified Custom `Collector` (`SalesAnalysisCollector`):** Accumulates totals, min/max, product aggregates, and category aggregates in a single stream traversal, then computes **Population Standard Deviation ($\sigma$, divided by $N$)**, Pareto concentration, and Z-score anomalies in the finisher. Implements a thread-safe `combiner` so `stream()` and `parallelStream()` produce bit-for-bit identical reports.
 - **Business & Statistical Insights:**
-  - **Pareto 80/20 Concentration:** Identifies the vital few products driving $\ge 80\%$ of total revenue.
-  - **Z-Score Anomaly Detection:** Flags statistical outliers ($\vert{}Z\vert{} \ge 2.00$) as `HIGH_OUTLIER` or `LOW_OUTLIER`.
-- **Fault-Tolerant Generic CSV Stream Pipeline (`CsvStreamLoader<T>`):** Streams rows lazily via `Files.lines()` with a generic `@FunctionalInterface` (`RowParser<T>`), routing invalid rows with exact 1-based line numbers and validation reasons into a **Data Quality & Ingestion Audit**.
-- **Financial Precision:** Uses `BigDecimal` (`HALF_UP` rounding) and immutable Java 17 `record` models throughout.
-- **CLI Options:** Supports custom CSV input, top-N limit, output report path, and `--parallel` execution mode.
+  - **Category Revenue Share %:** Shows each category's percentage contribution to total revenue.
+  - **Pareto 80/20 Concentration:** Identifies the vital few products generating $\ge 80\%$ of total revenue.
+  - **Z-Score Anomaly Detection:** Flags statistical outliers ($\vert{}Z\vert{} \ge 2.00$, computed using population $\sigma$) as `HIGH_OUTLIER` or `LOW_OUTLIER`.
+- **Fault-Tolerant Generic CSV Stream Pipeline (`CsvStreamLoader<T>`):** Streams CSV files lazily via `Files.lines()`. Invalid rows (negative quantity, bad date format, wrong column count) or duplicate transaction IDs do not crash execution; they are isolated into a **Data Quality & Ingestion Audit** (with exact 1-based line numbers for parse failures, or `N/A` when rejected post-parse at repository level).
+- **Shared Deterministic Comparators (`SalesComparators`):** Guarantees exact parity between individual `SalesAnalyzerService` methods and `SalesAnalysisCollector`, including deterministic tie-breaking and canonical product metadata resolution.
+- **Financial Precision & CLI Discipline:** Uses `BigDecimal` (`HALF_UP` rounding), immutable Java 17 `record` models, CLI flags (`--input`, `--top`, `--output`, `--parallel`, `--help`), and proper non-zero exit codes (`1`) on CLI or I/O errors.
+
+---
+
+## Output Screenshots
+
+### 1. CLI Analysis Report & Data Quality Audit
+
+![Console Output](docs/screenshots/console-output.png)
+
+### 2. JUnit 5 Automated Test Run (`mvn clean test`)
+
+![Maven Test Output](docs/screenshots/mvn-clean-test.png)
 
 ---
 
@@ -42,24 +81,29 @@ sales-data-analyzer/
 ├── pom.xml
 ├── .gitignore
 ├── README.md
+├── docs/
+│   └── screenshots/
+│       ├── console-output.png
+│       └── mvn-clean-test.png
 ├── reports/
 │   └── sales-analysis-report.md
 └── src/
     ├── main/
     │   ├── java/com/nextgen/salesanalyzer/
-    │   │   ├── app/          # CLI runner & sample data factory
-    │   │   ├── collector/    # Custom single-pass SalesAnalysisCollector
+    │   │   ├── app/          # CLI runner (SalesAnalyzerApp) & sample data factory
+    │   │   ├── collector/    # Custom parallel-safe SalesAnalysisCollector
     │   │   ├── functional/   # Custom @FunctionalInterface contracts
     │   │   ├── io/           # Generic fault-tolerant CSV stream loader & parser
     │   │   ├── model/        # Immutable Java 17 records & ProductCategory enum
     │   │   ├── report/       # Console & Markdown report formatter
     │   │   ├── repository/   # Generic DataRepository<T, ID> & InMemoryRepository
     │   │   ├── service/      # SalesAnalyzer contract & SalesAnalyzerService
-    │   │   └── util/         # GenericStreamUtils (filter, map, sort, topN, groupBy)
+    │   │   └── util/         # GenericStreamUtils (PECS) & shared SalesComparators
     │   └── resources/data/
     │       └── sample-sales.csv
     └── test/
         └── java/com/nextgen/salesanalyzer/
+            ├── app/          # SalesAnalyzerAppTest
             ├── collector/    # SalesAnalysisCollectorTest
             ├── io/           # CsvStreamLoaderTest
             ├── report/       # SalesReportFormatterTest
@@ -153,8 +197,8 @@ classDiagram
     class DataFilter~T~ {
         <<FunctionalInterface>>
         +test(T item) boolean
-        +and(DataFilter~T~ other) DataFilter~T~
-        +or(DataFilter~T~ other) DataFilter~T~
+        +and(DataFilter~? super T~ other) DataFilter~T~
+        +or(DataFilter~? super T~ other) DataFilter~T~
         +negate() DataFilter~T~
     }
 
@@ -171,7 +215,7 @@ classDiagram
     class DataRepository~T, ID~ {
         <<interface>>
         +save(T item) void
-        +saveAll(Collection~T~ items) void
+        +saveAll(Collection~? extends T~ items) void
         +findById(ID id) Optional~T~
         +findAll() List~T~
         +existsById(ID id) boolean
@@ -187,15 +231,23 @@ classDiagram
         +findAll() List~T~
     }
 
+    class SalesComparators {
+        <<utility>>
+        +HIGHEST_TRANSACTION Comparator~SaleTransaction~
+        +LOWEST_TRANSACTION Comparator~SaleTransaction~
+        +TOP_PRODUCT Comparator~ProductSalesSummary~
+        +CATEGORY_BY_REVENUE Comparator~CategorySalesSummary~
+    }
+
     class GenericStreamUtils {
         <<utility>>
-        +filter(Collection~T~, DataFilter~T~) List~T~
-        +map(Collection~T~, MetricExtractor~T, R~) List~R~
-        +sort(Collection~T~, Comparator~T~) List~T~
-        +topN(Collection~T~, Comparator~T~, int) List~T~
-        +findMax(Collection~T~, Comparator~T~) Optional~T~
-        +findMin(Collection~T~, Comparator~T~) Optional~T~
-        +groupBy(Collection~T~, MetricExtractor~T, K~) Map~K, List~T~~
+        +filter(Collection~? extends T~, DataFilter~? super T~) List~T~
+        +map(Collection~? extends T~, MetricExtractor~? super T, ? extends R~) List~R~
+        +sort(Collection~? extends T~, Comparator~? super T~) List~T~
+        +topN(Collection~? extends T~, Comparator~? super T~, int) List~T~
+        +findMax(Collection~? extends T~, Comparator~? super T~) Optional~T~
+        +findMin(Collection~? extends T~, Comparator~? super T~) Optional~T~
+        +groupBy(Collection~? extends T~, MetricExtractor~? super T, ? extends K~) Map~K, List~T~~
     }
 
     class SalesAnalysisCollector {
@@ -225,9 +277,12 @@ classDiagram
 
     class RejectedRecord {
         <<record>>
+        +UNKNOWN_LINE long
         +long lineNumber
         +String rawLine
         +String reason
+        +hasKnownLineNumber() boolean
+        +withoutLineNumber(String, String) RejectedRecord
     }
 
     class LoadResult~T~ {
@@ -265,6 +320,7 @@ classDiagram
 
     class SalesAnalyzerApp {
         +main(String[] args) void
+        +run(String[] args) int
     }
 
     DataRepository <|.. InMemoryRepository
@@ -285,9 +341,11 @@ classDiagram
     SalesAnalyzerService --> DataRepository
     SalesAnalyzerService ..> GenericStreamUtils
     SalesAnalyzerService ..> SalesAnalysisCollector
+    SalesAnalyzerService ..> SalesComparators
     GenericStreamUtils ..> DataFilter
     GenericStreamUtils ..> MetricExtractor
     SalesAnalysisCollector ..> SalesAnalysisReport
+    SalesAnalysisCollector ..> SalesComparators
 
     CsvStreamLoader --> RowParser
     CsvStreamLoader ..> LoadResult
@@ -347,17 +405,26 @@ java -cp target/classes com.nextgen.salesanalyzer.app.SalesAnalyzerApp --help
 
 ## Automated Test Suite (JUnit 5)
 
-Total automated tests: **28 unit tests across 6 test classes** (all dates are generated dynamically relative to `LocalDate.now()` — zero hardcoded expiring dates).
+Total automated tests: **36 unit tests across 7 test classes** (all dates are generated dynamically relative to `LocalDate.now()` — zero hardcoded expiring dates).
 
 | Test Class | Test Count | Coverage Highlights |
 | :--- | ---: | :--- |
 | `InMemoryRepositoryTest` | 5 | Save/find, duplicate ID rejection, immutable reads, delete/clear, null guards |
-| `GenericStreamUtilsTest` | 5 | Composite `and`/`or`/`negate` filters, mapping, sorting, `topN` edge limits, min/max, `groupBy` |
+| `GenericStreamUtilsTest` | 6 | Composite `and`/`or`/`negate` filters, mapping, sorting, `topN` edge limits, min/max, `groupBy`, PECS wildcard compatibility |
 | `SalesAnalysisCollectorTest` | 7 | Empty/single streams, high & low Z-score outliers, uniform zero-variance data, sequential vs parallel equivalence, invalid parameters |
-| `SalesAnalyzerServiceTest` | 5 | Full 6-metric analytics, tie-breaking, empty repository defaults, relative date range filters, invalid input exceptions |
+| `SalesAnalyzerServiceTest` | 6 | Full 6-metric analytics, tie-breaking, empty repository defaults, relative date range filters, service-vs-collector parity (including conflicting product names), invalid input exceptions |
 | `CsvStreamLoaderTest` | 4 | Mixed valid/corrupt rows with exact line numbers, header-only & no-header files, bundled dataset verification |
-| `SalesReportFormatterTest` | 2 | Empty fallback rendering, nested directory Markdown export including Data Quality Audit |
-| **Total** | **28** | **Happy paths + edge cases + parallel equivalence** |
+| `SalesReportFormatterTest` | 4 | Empty fallback rendering, Population Std Dev labels, nested Markdown export, unknown line number (`N/A`) formatting, `RejectedRecord` bounds |
+| `SalesAnalyzerAppTest` | 4 | Duplicate transaction ID audit (`N/A` line), `--help` exit code `0`, unknown flag & missing input file exit code `1` |
+| **Total** | **36** | **Happy paths + edge cases + parity + CLI exit codes** |
+
+---
+
+## Known Limitations
+
+- **Simple CSV Tokenization:** `SaleTransactionCsvParser` uses `split(",", -1)` for lightweight zero-dependency parsing and does not support RFC-4180 quoted commas inside fields (e.g., `"Kurta, Blue"`). Any such row is safely isolated into the **Data Quality & Ingestion Audit** without halting execution.
+- **Parallel Stream Overhead on Small Datasets:** The `--parallel` mode demonstrates thread-safe `Collector.combiner()` equivalence; on small datasets (such as the bundled 12-row sample), `ForkJoinPool` coordination makes parallel execution comparable to or slightly slower than sequential execution.
+- **In-Memory Processing:** Transactions are held in memory for population standard deviation and Z-score computation.
 
 ---
 
