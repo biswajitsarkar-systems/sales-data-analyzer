@@ -17,6 +17,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SalesReportFormatterTest {
@@ -33,10 +36,12 @@ class SalesReportFormatterTest {
         String markdown = formatter.formatMarkdownReport(emptyReport);
 
         assertTrue(console.contains("Total Transactions  : 0"));
+        assertTrue(console.contains("Population Std Dev  : INR 0.00"));
         assertTrue(console.contains("No product sales data available."));
         assertTrue(console.contains("All ingested rows passed validation (0 rejected)."));
 
         assertTrue(markdown.contains("| Total Transactions | 0 |"));
+        assertTrue(markdown.contains("| Population Standard Deviation (σ) | INR 0.00 |"));
         assertTrue(markdown.contains("_No statistical anomalies detected._"));
     }
 
@@ -61,5 +66,33 @@ class SalesReportFormatterTest {
         assertTrue(content.contains("## Pareto 80/20 Revenue Concentration"));
         assertTrue(content.contains("## Data Quality & Ingestion Audit"));
         assertTrue(content.contains("Quantity must be greater than zero"));
+    }
+
+    @Test
+    void formatReports_unknownLineNumberRejection_rendersNAInConsoleAndMarkdown() {
+        SalesAnalysisReport emptyReport = Stream.<SaleTransaction>empty()
+                .collect(SalesAnalysisCollector.of(5));
+        List<RejectedRecord> rejections = List.of(
+                RejectedRecord.withoutLineNumber(
+                        "Duplicate transaction ID: TXN-1 (4K Monitor)",
+                        "Duplicate entity found for ID: TXN-1"
+                )
+        );
+
+        String console = formatter.formatConsoleReport(emptyReport, rejections);
+        String markdown = formatter.formatMarkdownReport(emptyReport, rejections);
+
+        assertTrue(console.contains("Line N/A: Duplicate entity found for ID: TXN-1"));
+        assertTrue(markdown.contains("| N/A | Duplicate entity found for ID: TXN-1 |"));
+    }
+
+    @Test
+    void rejectedRecord_validatesLineNumberBounds() {
+        RejectedRecord unknown = RejectedRecord.withoutLineNumber("Duplicate ID", "Duplicate entity");
+        assertEquals(RejectedRecord.UNKNOWN_LINE, unknown.lineNumber());
+        assertFalse(unknown.hasKnownLineNumber());
+
+        assertThrows(IllegalArgumentException.class, () -> new RejectedRecord(0, "raw", "reason"));
+        assertThrows(IllegalArgumentException.class, () -> new RejectedRecord(-2, "raw", "reason"));
     }
 }

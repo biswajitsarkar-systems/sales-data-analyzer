@@ -1,6 +1,7 @@
 package com.nextgen.salesanalyzer.util;
 
 import com.nextgen.salesanalyzer.functional.DataFilter;
+import com.nextgen.salesanalyzer.functional.MetricExtractor;
 import org.junit.jupiter.api.Test;
 
 import java.util.Comparator;
@@ -65,5 +66,21 @@ class GenericStreamUtilsTest {
         assertEquals(List.of('A', 'B'), List.copyOf(grouped.keySet()));
         assertEquals(List.of("Alice", "Arjun"), grouped.get('A'));
         assertEquals(List.of("Bob", "Bhavna"), grouped.get('B'));
+    }
+
+    @Test
+    void pecsWildcards_acceptSubtypeCollectionsAndSupertypeConsumers() {
+        List<Integer> integers = List.of(10, 25, 40, 15);
+        DataFilter<Number> atLeastTwenty = n -> n.doubleValue() >= 20.0;
+        DataFilter<Integer> isEven = n -> n % 2 == 0;
+        Comparator<Number> byDoubleValue = Comparator.comparingDouble(Number::doubleValue);
+        MetricExtractor<Number, Double> halved = n -> n.doubleValue() / 2.0;
+
+        assertEquals(List.of(40), GenericStreamUtils.filter(integers, isEven.and(atLeastTwenty)));
+        assertEquals(List.of(10, 15, 25, 40), GenericStreamUtils.sort(integers, byDoubleValue));
+        assertEquals(Optional.of(40), GenericStreamUtils.findMax(integers, byDoubleValue));
+
+        List<Number> mapped = GenericStreamUtils.<Integer, Number>map(integers, halved);
+        assertEquals(List.of(5.0, 12.5, 20.0, 7.5), mapped);
     }
 }

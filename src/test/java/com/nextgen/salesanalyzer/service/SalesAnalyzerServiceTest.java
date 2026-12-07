@@ -113,6 +113,38 @@ class SalesAnalyzerServiceTest {
     }
 
     @Test
+    void serviceAndCollector_produceIdenticalResultsEvenWithConflictingProductNames() {
+        // Insert TXN-20 before TXN-10 with different product names for the same productId (P-1)
+        repository.saveAll(List.of(
+                new SaleTransaction("TXN-20", "P-1", "Monitor Legacy Name", ProductCategory.ELECTRONICS,
+                        2, new BigDecimal("20000.00"), today.minusDays(1)),
+                new SaleTransaction("TXN-10", "P-1", "Monitor Canonical Name", ProductCategory.ELECTRONICS,
+                        1, new BigDecimal("20000.00"), today.minusDays(2)),
+                new SaleTransaction("TXN-15", "P-2", "Keyboard", ProductCategory.ELECTRONICS,
+                        4, new BigDecimal("2500.00"), today.minusDays(3)),
+                new SaleTransaction("TXN-05", "P-3", "Clean Code", ProductCategory.BOOKS,
+                        2, new BigDecimal("1000.00"), today.minusDays(4))
+        ));
+
+        SalesAnalysisReport report = analyzer.generateReport(5);
+
+        assertEquals(analyzer.calculateTotalSales(), report.totalSales());
+        assertEquals(analyzer.calculateAverageSales(), report.averageSales());
+        assertEquals(analyzer.findHighestTransaction(), report.highestTransaction());
+        assertEquals(analyzer.findLowestTransaction(), report.lowestTransaction());
+        assertEquals(analyzer.getTopProducts(5), report.topProducts());
+        assertEquals(analyzer.getCategoryWiseSales(), report.categoryWiseSales());
+        assertEquals(
+                List.copyOf(analyzer.getCategoryWiseSales().keySet()),
+                List.copyOf(report.categoryWiseSales().keySet())
+        );
+
+        // Both paths must pick canonical metadata from TXN-10 (smallest transactionId)
+        assertEquals("Monitor Canonical Name", analyzer.getTopProducts(5).get(0).productName());
+        assertEquals("Monitor Canonical Name", report.topProducts().get(0).productName());
+    }
+
+    @Test
     void invalidInputs_throwMeaningfulExceptions() {
         assertThrows(NullPointerException.class, () -> new SalesAnalyzerService(null));
         assertThrows(IllegalArgumentException.class, () -> analyzer.getTopProducts(-1));
