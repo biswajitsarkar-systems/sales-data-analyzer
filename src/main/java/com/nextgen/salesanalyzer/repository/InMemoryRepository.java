@@ -28,7 +28,7 @@ public class InMemoryRepository<T, ID> implements DataRepository<T, ID> {
     }
 
     @Override
-    public void saveAll(Collection<T> items) {
+    public void saveAll(Collection<? extends T> items) {
         Objects.requireNonNull(items, "Items collection must not be null");
         for (T item : items) {
             save(item);

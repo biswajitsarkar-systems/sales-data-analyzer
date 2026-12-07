@@ -7,6 +7,7 @@ import com.nextgen.salesanalyzer.model.ProductCategory;
 import com.nextgen.salesanalyzer.model.ProductSalesSummary;
 import com.nextgen.salesanalyzer.model.SaleTransaction;
 import com.nextgen.salesanalyzer.model.SalesAnalysisReport;
+import com.nextgen.salesanalyzer.util.SalesComparators;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -34,20 +35,6 @@ public final class SalesAnalysisCollector
     private static final BigDecimal HUNDRED = new BigDecimal("100");
     private static final BigDecimal PARETO_THRESHOLD_PERCENT = new BigDecimal("80.00");
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-
-    private static final Comparator<SaleTransaction> HIGHEST_COMPARATOR = Comparator
-            .comparing(SaleTransaction::totalAmount)
-            .thenComparing(SaleTransaction::transactionId, Comparator.reverseOrder());
-
-    private static final Comparator<SaleTransaction> LOWEST_COMPARATOR = Comparator
-            .comparing(SaleTransaction::totalAmount)
-            .thenComparing(SaleTransaction::transactionId);
-
-    private static final Comparator<ProductSalesSummary> TOP_PRODUCT_COMPARATOR = Comparator
-            .comparing(ProductSalesSummary::totalRevenue, Comparator.reverseOrder())
-            .thenComparing(ProductSalesSummary::totalUnitsSold, Comparator.reverseOrder())
-            .thenComparing(ProductSalesSummary::productName)
-            .thenComparing(ProductSalesSummary::productId);
 
     private final int topProductsLimit;
     private final BigDecimal anomalyZThreshold;
@@ -115,10 +102,10 @@ public final class SalesAnalysisCollector
             totalSales = totalSales.add(amount);
             transactions.add(tx);
 
-            if (highest == null || HIGHEST_COMPARATOR.compare(tx, highest) > 0) {
+            if (highest == null || SalesComparators.HIGHEST_TRANSACTION.compare(tx, highest) > 0) {
                 highest = tx;
             }
-            if (lowest == null || LOWEST_COMPARATOR.compare(tx, lowest) < 0) {
+            if (lowest == null || SalesComparators.LOWEST_TRANSACTION.compare(tx, lowest) < 0) {
                 lowest = tx;
             }
 
@@ -141,10 +128,10 @@ public final class SalesAnalysisCollector
             this.totalSales = this.totalSales.add(other.totalSales);
             this.transactions.addAll(other.transactions);
 
-            if (HIGHEST_COMPARATOR.compare(other.highest, this.highest) > 0) {
+            if (SalesComparators.HIGHEST_TRANSACTION.compare(other.highest, this.highest) > 0) {
                 this.highest = other.highest;
             }
-            if (LOWEST_COMPARATOR.compare(other.lowest, this.lowest) < 0) {
+            if (SalesComparators.LOWEST_TRANSACTION.compare(other.lowest, this.lowest) < 0) {
                 this.lowest = other.lowest;
             }
 
@@ -184,12 +171,13 @@ public final class SalesAnalysisCollector
                 double diff = tx.totalAmount().subtract(exactMean).doubleValue();
                 sumSquaredDiffs += diff * diff;
             }
+            // Population standard deviation (divided by N)
             double stdDevDouble = Math.sqrt(sumSquaredDiffs / count);
             BigDecimal stdDev = BigDecimal.valueOf(stdDevDouble).setScale(2, RoundingMode.HALF_UP);
 
             List<ProductSalesSummary> allProductsSorted = productStats.values().stream()
                     .map(ProductAccumulator::toSummary)
-                    .sorted(TOP_PRODUCT_COMPARATOR)
+                    .sorted(SalesComparators.TOP_PRODUCT)
                     .toList();
 
             List<ProductSalesSummary> topProducts = topProductsLimit == 0
@@ -198,9 +186,7 @@ public final class SalesAnalysisCollector
 
             Map<ProductCategory, CategorySalesSummary> categoryWise = categoryStats.values().stream()
                     .map(catAcc -> catAcc.toSummary(scaledTotal))
-                    .sorted(Comparator
-                            .comparing(CategorySalesSummary::totalRevenue, Comparator.reverseOrder())
-                            .thenComparing(summary -> summary.category().name()))
+                    .sorted(SalesComparators.CATEGORY_BY_REVENUE)
                     .collect(LinkedHashMap::new,
                             (map, summary) -> map.put(summary.category(), summary),
                             Map::putAll);

@@ -40,7 +40,7 @@ public class SalesReportFormatter {
         sb.append(String.format("Total Transactions  : %d%n", report.totalTransactions()));
         sb.append(String.format("Total Sales         : %s%n", formatCurrency(report.totalSales())));
         sb.append(String.format("Average Sale Amount : %s%n", formatCurrency(report.averageSales())));
-        sb.append(String.format("Standard Deviation  : %s%n", formatCurrency(report.standardDeviation())));
+        sb.append(String.format("Population Std Dev  : %s%n", formatCurrency(report.standardDeviation())));
         sb.append(String.format("Highest Transaction : %s%n", formatTransactionLine(report.highestTransaction().orElse(null))));
         sb.append(String.format("Lowest Transaction  : %s%n", formatTransactionLine(report.lowestTransaction().orElse(null))));
         sb.append("\n");
@@ -128,8 +128,11 @@ public class SalesReportFormatter {
             sb.append(String.format("Rejected Rows: %d (skipped safely without halting analysis)%n",
                     rejectedRecords.size()));
             for (RejectedRecord rejected : rejectedRecords) {
-                sb.append(String.format("  - Line %d: %s | Raw: %s%n",
-                        rejected.lineNumber(),
+                String lineLabel = rejected.hasKnownLineNumber()
+                        ? "Line " + rejected.lineNumber()
+                        : "Line N/A";
+                sb.append(String.format("  - %s: %s | Raw: %s%n",
+                        lineLabel,
                         rejected.reason(),
                         truncate(rejected.rawLine(), 48)));
             }
@@ -156,7 +159,7 @@ public class SalesReportFormatter {
         sb.append("| Total Transactions | ").append(report.totalTransactions()).append(" |\n");
         sb.append("| Total Sales | ").append(formatCurrency(report.totalSales())).append(" |\n");
         sb.append("| Average Sale Amount | ").append(formatCurrency(report.averageSales())).append(" |\n");
-        sb.append("| Standard Deviation | ").append(formatCurrency(report.standardDeviation())).append(" |\n");
+        sb.append("| Population Standard Deviation (σ) | ").append(formatCurrency(report.standardDeviation())).append(" |\n");
         sb.append("| Highest Transaction | ").append(formatTransactionLine(report.highestTransaction().orElse(null))).append(" |\n");
         sb.append("| Lowest Transaction | ").append(formatTransactionLine(report.lowestTransaction().orElse(null))).append(" |\n\n");
 
@@ -219,7 +222,7 @@ public class SalesReportFormatter {
             sb.append("\n");
         }
 
-        sb.append("## Statistical Anomalies (|Z-Score| >= 2.00)\n\n");
+        sb.append("## Statistical Anomalies (|Z-Score| >= 2.00, Population σ)\n\n");
         if (report.anomalies().isEmpty()) {
             sb.append("_No statistical anomalies detected._\n\n");
         } else {
@@ -246,8 +249,11 @@ public class SalesReportFormatter {
             sb.append("| Line # | Validation Error | Raw Input |\n");
             sb.append("| ---: | :--- | :--- |\n");
             for (RejectedRecord rejected : rejectedRecords) {
-                sb.append(String.format("| %d | %s | `%s` |%n",
-                        rejected.lineNumber(),
+                String lineLabel = rejected.hasKnownLineNumber()
+                        ? String.valueOf(rejected.lineNumber())
+                        : "N/A";
+                sb.append(String.format("| %s | %s | `%s` |%n",
+                        lineLabel,
                         rejected.reason().replace("|", "\\|"),
                         rejected.rawLine().replace("|", "\\|")));
             }

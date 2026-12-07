@@ -10,6 +10,7 @@ import com.nextgen.salesanalyzer.model.SaleTransaction;
 import com.nextgen.salesanalyzer.model.SalesAnalysisReport;
 import com.nextgen.salesanalyzer.repository.DataRepository;
 import com.nextgen.salesanalyzer.util.GenericStreamUtils;
+import com.nextgen.salesanalyzer.util.SalesComparators;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -46,18 +47,12 @@ public class SalesAnalyzerService implements SalesAnalyzer {
 
     @Override
     public Optional<SaleTransaction> findHighestTransaction() {
-        Comparator<SaleTransaction> highestComparator = Comparator
-                .comparing(SaleTransaction::totalAmount)
-                .thenComparing(SaleTransaction::transactionId, Comparator.reverseOrder());
-        return GenericStreamUtils.findMax(repository.findAll(), highestComparator);
+        return GenericStreamUtils.findMax(repository.findAll(), SalesComparators.HIGHEST_TRANSACTION);
     }
 
     @Override
     public Optional<SaleTransaction> findLowestTransaction() {
-        Comparator<SaleTransaction> lowestComparator = Comparator
-                .comparing(SaleTransaction::totalAmount)
-                .thenComparing(SaleTransaction::transactionId);
-        return GenericStreamUtils.findMin(repository.findAll(), lowestComparator);
+        return GenericStreamUtils.findMin(repository.findAll(), SalesComparators.LOWEST_TRANSACTION);
     }
 
     @Override
@@ -77,13 +72,7 @@ public class SalesAnalyzerService implements SalesAnalyzer {
                 .map(entry -> buildProductSummary(entry.getKey(), entry.getValue()))
                 .collect(Collectors.toList());
 
-        Comparator<ProductSalesSummary> topProductComparator = Comparator
-                .comparing(ProductSalesSummary::totalRevenue, Comparator.reverseOrder())
-                .thenComparing(ProductSalesSummary::totalUnitsSold, Comparator.reverseOrder())
-                .thenComparing(ProductSalesSummary::productName)
-                .thenComparing(ProductSalesSummary::productId);
-
-        return GenericStreamUtils.topN(summaries, topProductComparator, limit);
+        return GenericStreamUtils.topN(summaries, SalesComparators.TOP_PRODUCT, limit);
     }
 
     @Override
@@ -99,9 +88,7 @@ public class SalesAnalyzerService implements SalesAnalyzer {
 
         Map<ProductCategory, CategorySalesSummary> sortedResult = groupedByCategory.entrySet().stream()
                 .map(entry -> buildCategorySummary(entry.getKey(), entry.getValue(), grandTotal))
-                .sorted(Comparator
-                        .comparing(CategorySalesSummary::totalRevenue, Comparator.reverseOrder())
-                        .thenComparing(summary -> summary.category().name()))
+                .sorted(SalesComparators.CATEGORY_BY_REVENUE)
                 .collect(Collectors.toMap(
                         CategorySalesSummary::category,
                         summary -> summary,
@@ -185,15 +172,18 @@ public class SalesAnalyzerService implements SalesAnalyzer {
     }
 
     private ProductSalesSummary buildProductSummary(String productId, List<SaleTransaction> productTransactions) {
-        SaleTransaction sample = productTransactions.get(0);
+        // Match SalesAnalysisCollector: select canonical metadata from lexicographically smallest transactionId
+        SaleTransaction canonical = productTransactions.stream()
+                .min(Comparator.comparing(SaleTransaction::transactionId))
+                .orElseThrow();
         int totalUnits = productTransactions.stream()
                 .mapToInt(SaleTransaction::quantity)
                 .sum();
         BigDecimal totalRevenue = calculateTotalSales(productTransactions);
         return new ProductSalesSummary(
                 productId,
-                sample.productName(),
-                sample.category(),
+                canonical.productName(),
+                canonical.category(),
                 totalUnits,
                 productTransactions.size(),
                 totalRevenue

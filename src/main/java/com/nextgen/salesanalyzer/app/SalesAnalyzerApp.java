@@ -31,18 +31,25 @@ public class SalesAnalyzerApp {
     private static final Path DEFAULT_REPORT_PATH = Path.of("reports", "sales-analysis-report.md");
 
     public static void main(String[] args) {
+        int exitCode = run(args);
+        if (exitCode != 0) {
+            System.exit(exitCode);
+        }
+    }
+
+    public static int run(String[] args) {
         CliOptions options;
         try {
             options = CliOptions.parse(args);
         } catch (IllegalArgumentException ex) {
             System.err.println("Argument error: " + ex.getMessage());
             printUsage();
-            return;
+            return 1;
         }
 
         if (options.showHelp()) {
             printUsage();
-            return;
+            return 0;
         }
 
         long startNanos = System.nanoTime();
@@ -51,7 +58,7 @@ public class SalesAnalyzerApp {
             loadResult = loadTransactions(options.inputPath());
         } catch (IOException ex) {
             System.err.println("Failed to load CSV data: " + ex.getMessage());
-            return;
+            return 1;
         }
 
         DataRepository<SaleTransaction, String> repository =
@@ -62,7 +69,10 @@ public class SalesAnalyzerApp {
             try {
                 repository.save(tx);
             } catch (IllegalArgumentException duplicateEx) {
-                allRejections.add(new RejectedRecord(1, tx.transactionId(), duplicateEx.getMessage()));
+                allRejections.add(RejectedRecord.withoutLineNumber(
+                        "Duplicate transaction ID: " + tx.transactionId() + " (" + tx.productName() + ")",
+                        duplicateEx.getMessage()
+                ));
             }
         }
 
@@ -82,7 +92,7 @@ public class SalesAnalyzerApp {
 
         System.out.println(formatter.formatConsoleReport(report, allRejections));
         printStreamHighlights(analyzer, formatter);
-        exportReport(formatter, report, allRejections, options.outputPath());
+        return exportReport(formatter, report, allRejections, options.outputPath()) ? 0 : 1;
     }
 
     private static LoadResult<SaleTransaction> loadTransactions(Path inputPath) throws IOException {
@@ -132,7 +142,7 @@ public class SalesAnalyzerApp {
         System.out.println("--------------------------------------------------------------------------------");
     }
 
-    private static void exportReport(
+    private static boolean exportReport(
             SalesReportFormatter formatter,
             SalesAnalysisReport report,
             List<RejectedRecord> rejectedRecords,
@@ -141,8 +151,10 @@ public class SalesAnalyzerApp {
         try {
             Path exportedPath = formatter.exportMarkdownReport(report, rejectedRecords, outputPath);
             System.out.println("Markdown analysis report exported to: " + exportedPath.toAbsolutePath());
+            return true;
         } catch (IOException ex) {
             System.err.println("Failed to export Markdown analysis report: " + ex.getMessage());
+            return false;
         }
     }
 
@@ -153,7 +165,7 @@ public class SalesAnalyzerApp {
                   --input <path>    Path to a CSV file (defaults to bundled sample-sales.csv)
                   --top <N>         Number of top products to display (default: 5)
                   --output <path>   Output path for Markdown report (default: reports/sales-analysis-report.md)
-                  --parallel        Execute single-pass SalesAnalysisCollector using parallelStream()
+                  --parallel        Execute SalesAnalysisCollector using parallelStream()
                   --help, -h        Show this help message
                 """);
     }

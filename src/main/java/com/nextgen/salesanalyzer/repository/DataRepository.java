@@ -8,7 +8,7 @@ public interface DataRepository<T, ID> {
 
     void save(T item);
 
-    void saveAll(Collection<T> items);
+    void saveAll(Collection<? extends T> items);
 
     Optional<T> findById(ID id);
 

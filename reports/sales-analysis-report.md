@@ -9,7 +9,7 @@ Generated on: 2026-12-07
 | Total Transactions | 12 |
 | Total Sales | INR 151,001.00 |
 | Average Sale Amount | INR 12,583.42 |
-| Standard Deviation | INR 12,395.97 |
+| Population Standard Deviation (σ) | INR 12,395.97 |
 | Highest Transaction | TXN-1001 | 27-Inch 4K Monitor (Electronics) | Qty: 2 | INR 49,000.00 | Date: 2026-12-06 |
 | Lowest Transaction | TXN-1007 | Organic Basmati Rice 5kg (Groceries) | Qty: 3 | INR 2,160.00 | Date: 2026-11-30 |
 
@@ -43,7 +43,7 @@ Top **4 of 8 products (50.00%)** generate **INR 125,700.00 (83.24%)** of total s
 - **Digital Air Fryer 4.5L** (`P-301`): INR 20,400.00
 - **Adjustable Dumbbell Set** (`P-601`): INR 10,800.00
 
-## Statistical Anomalies (|Z-Score| >= 2.00)
+## Statistical Anomalies (|Z-Score| >= 2.00, Population σ)
 
 | Transaction ID | Product | Amount | Z-Score | Classification |
 | :--- | :--- | ---: | ---: | :--- |
